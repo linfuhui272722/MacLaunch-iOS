@@ -605,6 +605,7 @@ struct ContentView: View {
     }
 
     private static var cachedSystemWallpaper: UIImage?
+    private static var didProbeWallpaper = false
 
     private func systemWallpaper() -> UIImage? {
         if let cached = Self.cachedSystemWallpaper { return cached }
@@ -651,7 +652,40 @@ struct ContentView: View {
             }
         }
         CrashLogger.log("systemWallpaper: no readable wallpaper candidate found")
+        // Probe the filesystem once so the log reveals where iOS 15 keeps the
+        // wallpaper on this device.
+        if !Self.didProbeWallpaper {
+            Self.didProbeWallpaper = true
+            Self.probeWallpaperLocations()
+        }
         return nil
+    }
+
+    private static func probeWallpaperLocations() {
+        let dirs = [
+            "/var/mobile/Library/SpringBoard",
+            "/var/containers/Shared/SystemGroup"
+        ]
+        let fm = FileManager.default
+        for dir in dirs {
+            guard let entries = try? fm.contentsOfDirectory(atPath: dir) else {
+                CrashLogger.log("probe: \(dir) (unreadable/empty)")
+                continue
+            }
+            CrashLogger.log("probe: \(dir) -> \(entries.prefix(20).joined(separator: ","))")
+            if dir.contains("SystemGroup") {
+                for entry in entries where entry.contains("wallpaper") {
+                    let sub = "\(dir)/\(entry)/Library"
+                    if let subs = try? fm.contentsOfDirectory(atPath: sub) {
+                        CrashLogger.log("probe: \(sub) -> \(subs.prefix(15).joined(separator: ","))")
+                    }
+                    let wallDir = "\(dir)/\(entry)/Library/Wallpaper"
+                    if let ws = try? fm.contentsOfDirectory(atPath: wallDir) {
+                        CrashLogger.log("probe: \(wallDir) -> \(ws.prefix(15).joined(separator: ","))")
+                    }
+                }
+            }
+        }
     }
 
     private static func decodeCPBitmap(at path: String) -> UIImage? {

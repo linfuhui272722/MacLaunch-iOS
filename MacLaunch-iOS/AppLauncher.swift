@@ -13,16 +13,17 @@ import UIKit
 final class LSApplicationWorkspaceStub: NSObject {
     static func defaultWorkspace() -> LSApplicationWorkspaceProtocol? {
         let className = "LSApplicationWorkspace"
-        guard let cls = NSClassFromString(className) as? NSObject.Type else {
-            return nil
+        // The class lives in MobileCoreServices.framework (linked) but ensure
+        // the image is loaded before looking it up.
+        if let cls = NSClassFromString(className) as? NSObject.Type {
+            let instance = cls.init()
+            let selector = NSSelectorFromString("defaultWorkspace")
+            if instance.responds(to: selector) {
+                let workspace = instance.perform(selector)?.takeUnretainedValue()
+                return workspace as? LSApplicationWorkspaceProtocol
+            }
         }
-        let instance = cls.init()
-        let selector = NSSelectorFromString("defaultWorkspace")
-        guard instance.responds(to: selector) else {
-            return nil
-        }
-        let workspace = instance.perform(selector)?.takeUnretainedValue()
-        return workspace as? LSApplicationWorkspaceProtocol
+        return nil
     }
 }
 
@@ -73,25 +74,37 @@ enum AppLauncher {
     /// Uses posix_spawn (Process/NSTask is unavailable to iOS apps).
     /// `arg` may be a bundle identifier or a .app path.
     private static func openViaCommandLine(arg: String) -> Bool {
+        // Absolute-path candidates first.
         let candidates = [
             "/var/jb/usr/bin/open",
+            "/var/jb/bin/open",
             "/usr/bin/open",
+            "/usr/local/bin/open"
         ]
         for tool in candidates {
             guard FileManager.default.isExecutableFile(atPath: tool) else { continue }
-            var pid: pid_t = 0
-            let argv: [UnsafeMutablePointer<CChar>?] = [
-                strdup(tool),
-                strdup(arg),
-                nil,
-            ]
-            let result = posix_spawn(&pid, tool, nil, nil, argv, nil)
-            for p in argv where p != nil { free(p) }
-            CrashLogger.log("AppLauncher: posix_spawn(\(tool) \(arg)) = \(result) pid=\(pid)")
-            return result == 0
+            if spawnTool(tool, args: [arg]) { return true }
         }
-        CrashLogger.trace("AppLauncher: no open binary found in candidate paths")
-        return false
+        // Fallback: resolve `open` through the shell's PATH (Dopamine adds
+        // /var/jb/usr/bin to PATH for shells). sh -c "open <arg>".
+        CrashLogger.trace("AppLauncher: no absolute open path; trying sh -c open")
+        return spawnTool("/bin/sh", args: ["-c", "open \(shellQuote(arg))"])
+    }
+
+    @discardableResult
+    private static func spawnTool(_ tool: String, args: [String]) -> Bool {
+        var pid: pid_t = 0
+        var argv: [UnsafeMutablePointer<CChar>?] = [strdup(tool)]
+        for a in args { argv.append(strdup(a)) }
+        argv.append(nil)
+        let result = posix_spawn(&pid, tool, nil, nil, argv, nil)
+        for p in argv where p != nil { free(p) }
+        CrashLogger.log("AppLauncher: posix_spawn(\(tool) \(args.joined(separator: " "))) = \(result) pid=\(pid)")
+        return result == 0
+    }
+
+    private static func shellQuote(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     static func revealInSystemApp(_ app: InstalledApp) {
