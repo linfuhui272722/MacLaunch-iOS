@@ -55,3 +55,11 @@ iPadOS 全屏应用启动台（Launchpad 替代）。SwiftUI 做布局/设置，
 ## 环境约束
 
 - Linux 交叉编译已打通。Swift 源码改动可重新编译验证；运行时行为仍需在真机/TrollStore 验证。
+
+## 已踩坑记录（重要，避免重蹈）
+
+- **SDK 版本必须匹配设备系统**：用 iPhoneOS16.5.sdk 编译、跑在 iPadOS 15.5 上会 dyld "Symbol missing: `_$s10Foundation3URLVMa`"（Foundation.URL 类型元数据）。iOS 16 改了 Swift ABI：overlay 符号由系统框架 .tbd 声明并绑定到 Foundation.framework，但 iOS 15.5 的 Foundation.framework 不含这些符号（在 libswiftFoundation.dylib）→ dyld abort。修复：用 `iPhoneOS15.5.sdk`（与设备一致）编译，`-platform_version ios 15.0 15.5`。当前 SDK 在 `/workspace/toolchains/sdks-repo/iPhoneOS15.5.sdk`（来自 xybp888/iOS-SDKs）。
+- **TrollStore entitlements：`platform-application` 必须无 `com.apple.developer.` 前缀**。带前缀的 `com.apple.developer.platform-application` 被 amfid 拒绝 → dyld 前 SIGKILL → 无 .ips 无日志。正确写法照抄 Filza TrollStore 版：`platform-application`（无前缀）+ `com.apple.security.exception.files.absolute-path.read-write = ["/"]` 读文件系统，不用 no-sandbox/no-container。详见 `MacLaunch-iOS.entitlements`。
+- **iOS 15.5 没有 libswift_StringProcessing.dylib**，不要引用（正则等）。libswift_Concurrency.dylib 系统有，链接 `/usr/lib/swift/libswift_Concurrency.dylib` 即可，不要嵌入。
+- **iOS app 不能用 `Process`/NSTask**：启动外部进程用 `posix_spawn`。`AppLauncher.openViaCommandLine` 即此实现。
+- dyld 阶段崩溃无 maclaunch.log（Swift 没起来）；有 `.ips` 说明进程跑到了 dyld 符号绑定阶段（无 entitlements 时 amfid 放行）。诊断 entitlements 问题用 A/B：noent（无权限）vs 带权限版对比。
