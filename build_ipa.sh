@@ -95,6 +95,7 @@ LINK_ARGS=(
   -framework CoreFoundation -framework CoreGraphics
   -framework CoreData -framework CoreText
   -framework MobileCoreServices
+  -framework CoreServices
   -demangle
 )
 

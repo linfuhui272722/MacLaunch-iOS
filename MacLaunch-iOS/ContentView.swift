@@ -612,7 +612,9 @@ struct ContentView: View {
         guard settings.useSystemWallpaper else { return nil }
 
         // Search rootless, real-root, and the iOS 15 systemgroup wallpaper
-        // container for the SpringBoard home wallpaper.
+        // container for the SpringBoard wallpaper. iOS 15 often stores only a
+        // lock-screen wallpaper (LockBackground.cpbitmap); fall back to it for
+        // the home screen when no dedicated HomeBackground exists.
         let candidates = [
             "/var/mobile/Library/SpringBoard/HomeBackground@2x.png",
             "/var/mobile/Library/SpringBoard/HomeBackground.png",
@@ -620,13 +622,14 @@ struct ContentView: View {
             "/var/jb/var/mobile/Library/SpringBoard/HomeBackground@2x.png",
             "/var/jb/var/mobile/Library/SpringBoard/HomeBackground.png",
             "/var/jb/var/mobile/Library/SpringBoard/HomeBackground.cpbitmap",
+            // Lock-screen wallpaper as a home-screen fallback.
+            "/var/mobile/Library/SpringBoard/LockBackground.cpbitmap",
+            "/var/mobile/Library/SpringBoard/OriginalLockBackground.cpbitmap",
+            "/var/jb/var/mobile/Library/SpringBoard/LockBackground.cpbitmap",
             "/var/wallpaper/Wallpaper.png",
             "/var/wallpaper/Wallpaper@2x.png",
-            "/var/mobile/Library/SpringBoard/Wallpaper.png",
-            "/var/mobile/Library/SpringBoard/Wallpaper@2x.png",
-            // iOS 15+ stores wallpapers in a shared systemgroup container.
+            // iOS 15+ systemgroup wallpaper container.
             "/var/containers/Shared/SystemGroup/systemgroup.com.apple.wallpaper/Library/Wallpaper/HomeBackground@2x.png",
-            "/var/containers/Shared/SystemGroup/systemgroup.com.apple.wallpaper/Library/Wallpaper/HomeBackground.png",
             "/var/containers/Shared/SystemGroup/systemgroup.com.apple.wallpaper/Library/Wallpaper/HomeBackground.cpbitmap"
         ]
         for path in candidates {
@@ -662,37 +665,44 @@ struct ContentView: View {
     }
 
     private static func probeWallpaperLocations() {
-        let dirs = [
-            "/var/mobile/Library/SpringBoard",
-            "/var/containers/Shared/SystemGroup"
-        ]
         let fm = FileManager.default
-        for dir in dirs {
-            guard let entries = try? fm.contentsOfDirectory(atPath: dir) else {
-                CrashLogger.log("probe: \(dir) (unreadable/empty)")
-                continue
+        // Full SystemGroup listing (previous run was truncated) to find the
+        // wallpaper container.
+        if let entries = try? fm.contentsOfDirectory(atPath: "/var/containers/Shared/SystemGroup") {
+            CrashLogger.log("probe: SystemGroup full -> \(entries.joined(separator: ","))")
+            for entry in entries where entry.lowercased().contains("wallpaper") {
+                let base = "/var/containers/Shared/SystemGroup/\(entry)"
+                Self.deepList(base, depth: 3)
             }
-            CrashLogger.log("probe: \(dir) -> \(entries.prefix(20).joined(separator: ","))")
-            if dir.contains("SystemGroup") {
-                for entry in entries where entry.contains("wallpaper") {
-                    let sub = "\(dir)/\(entry)/Library"
-                    if let subs = try? fm.contentsOfDirectory(atPath: sub) {
-                        CrashLogger.log("probe: \(sub) -> \(subs.prefix(15).joined(separator: ","))")
-                    }
-                    let wallDir = "\(dir)/\(entry)/Library/Wallpaper"
-                    if let ws = try? fm.contentsOfDirectory(atPath: wallDir) {
-                        CrashLogger.log("probe: \(wallDir) -> \(ws.prefix(15).joined(separator: ","))")
-                    }
-                }
+        }
+        // Also dump the SpringBoard dir fully in case HomeBackground appears.
+        if let sb = try? fm.contentsOfDirectory(atPath: "/var/mobile/Library/SpringBoard") {
+            CrashLogger.log("probe: SpringBoard full -> \(sb.joined(separator: ","))")
+        }
+    }
+
+    private static func deepList(_ dir: String, depth: Int) {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(atPath: dir) else { return }
+        CrashLogger.log("probe: \(dir) -> \(entries.prefix(30).joined(separator: ","))")
+        guard depth > 0 else { return }
+        for entry in entries {
+            let sub = "\(dir)/\(entry)"
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: sub, isDirectory: &isDir), isDir.boolValue {
+                deepList(sub, depth: depth - 1)
             }
         }
     }
 
     private static func decodeCPBitmap(at path: String) -> UIImage? {
+        // iOS's UIImage initializer natively understands the .cpbitmap format
+        // at runtime (it is the same path SpringBoard uses), so prefer the
+        // file-based initializer over the data-based one.
+        if let img = UIImage(contentsOfFile: path) { return img }
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
             return nil
         }
-        // Try standard image sources first (some cpbitmap files wrap a PNG/JPEG).
         if let img = UIImage(data: data) { return img }
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
               let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
