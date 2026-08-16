@@ -122,7 +122,7 @@ if [ $ec -ne 0 ]; then echo "LINK FAILED"; return 1 2>/dev/null || exit 1; fi
 
 # ---- Bundle assembly ----
 echo "==> Assembling .app bundle..."
-ENTITLEMENTS="$SRC/$APPNAME.entitlements"
+ENTITLEMENTS="${ENTITLEMENTS:-$SRC/$APPNAME.entitlements}"
 
 cp "$SRC/Info.plist" "$APPDIR/Info.plist"
 
