@@ -68,7 +68,10 @@ FRAMEWORK_LIST=(UIKit SwiftUI Combine Foundation QuartzCore CoreFoundation CoreG
 SWIFT_LIBS=(swiftCore swiftDarwin swiftDispatch swiftFoundation swiftObjectiveC
             swiftQuartzCore swiftUIKit swiftCoreFoundation swiftCoreGraphics
             swiftCoreImage swiftCoreLocation swiftCoreData swiftFileProvider
-            swift_Concurrency swift_StringProcessing)
+            swift_Concurrency)
+# Note: libswift_StringProcessing.dylib (Regex) is iOS 16+ only and absent on
+# iOS 15 systems; referencing it makes dyld abort on launch. Code does not use
+# Regex, so it is intentionally NOT linked.
 
 CLANGRT="$TC/iphone/lib/clang/13.0.0/lib/darwin/libclang_rt.ios.a"
 
@@ -140,9 +143,29 @@ done
 mkdir -p "$APPDIR/Assets.car.placeholder"
 cp "$SRC/Assets.xcassets/Contents.json" "$APPDIR/Assets.car.placeholder/Contents.json" 2>/dev/null || true
 
+# ---- Embed libswift_Concurrency.dylib (Swift back-deployment) ----
+# iOS 15 does not reliably ship libswift_Concurrency.dylib in /usr/lib/swift,
+# so embed the toolchain's real 5.5 build and rewrite the app's load command
+# to @rpath so dyld resolves it from the bundled Frameworks dir first.
+CONCURRENCY_DYLIB_SRC="$TC/iphone/lib/swift-5.5/iphoneos/libswift_Concurrency.dylib"
+if [ -f "$CONCURRENCY_DYLIB_SRC" ]; then
+  mkdir -p "$APPDIR/Frameworks"
+  cp "$CONCURRENCY_DYLIB_SRC" "$APPDIR/Frameworks/libswift_Concurrency.dylib"
+  INSTALL_NAME_TOOL="$TC/iphone/bin/install_name_tool"
+  "$INSTALL_NAME_TOOL" -id "@rpath/libswift_Concurrency.dylib" \
+    "$APPDIR/Frameworks/libswift_Concurrency.dylib" 2>/dev/null || true
+  "$INSTALL_NAME_TOOL" -change \
+    "/usr/lib/swift/libswift_Concurrency.dylib" "@rpath/libswift_Concurrency.dylib" \
+    "$EXEC" 2>/dev/null || true
+  echo "embedded libswift_Concurrency.dylib"
+fi
+
 # ---- Codesign (ad-hoc) with entitlements via ldid ----
 echo "==> Signing with ldid (ad-hoc + entitlements)..."
 LDID="$TC/iphone/bin/ldid"
+# Sign embedded dylib first (cryptid=0), then the main executable.
+[ -f "$APPDIR/Frameworks/libswift_Concurrency.dylib" ] && \
+  "$LDID" -S "$APPDIR/Frameworks/libswift_Concurrency.dylib"
 "$LDID" -S"$ENTITLEMENTS" "$EXEC"
 ec=$?
 echo "ldid exit: $ec"
