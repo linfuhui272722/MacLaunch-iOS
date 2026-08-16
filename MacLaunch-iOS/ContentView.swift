@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Combine
+import Metal
 
 // MARK: - Screen / safe area metrics (Dock-equivalent avoidance on iPadOS)
 
@@ -128,13 +129,14 @@ private struct DesktopWallpaperView: View {
     private func prerenderBlurred(in size: CGSize) {
         guard blurredImage == nil, let wallpaper, size.width > 0 else { return }
         let scale = UIScreen.main.scale
+        let wallpaperCopy = wallpaper
         DispatchQueue.global(qos: .userInitiated).async {
             // Crop-to-fill the wallpaper at the on-screen size, then blur with
             // Core Image once. This replaces SwiftUI's per-frame .blur.
             let target = CGSize(width: size.width * scale, height: size.height * scale)
             let renderer = UIGraphicsImageRenderer(size: target)
             let base = renderer.image { _ in
-                let aspect = wallpaper.size.width / max(wallpaper.size.height, 1)
+                let aspect = wallpaperCopy.size.width / max(wallpaperCopy.size.height, 1)
                 let targetAspect = target.width / max(target.height, 1)
                 var drawRect = CGRect(origin: .zero, size: target)
                 if aspect > targetAspect {
@@ -144,7 +146,7 @@ private struct DesktopWallpaperView: View {
                     drawRect.size.height = target.width / aspect
                     drawRect.origin.y = (target.height - drawRect.height) / 2
                 }
-                wallpaper.draw(in: drawRect)
+                wallpaperCopy.draw(in: drawRect)
             }
             let blurred: UIImage
             if let ci = CIImage(image: base),
@@ -152,13 +154,17 @@ private struct DesktopWallpaperView: View {
                 filter.setValue(ci, forKey: kCIInputImageKey)
                 // Keep blur subtle so the wallpaper stays recognizable.
                 filter.setValue(12 * scale, forKey: kCIInputRadiusKey)
-                // Force software rendering: the default CIContext creates an
-                // EAGL/GLContext on a background thread, which raced with the
-                // main thread and crashed (SIGSEGV) on arm64e.
-                let ciContext = CIContext(options: [
-                    .useSoftwareRenderer: true,
-                    .priorityRequestLow: true
-                ])
+                // Use a Metal-backed CIContext. The default CIContext(options:)
+                // creates an EAGL/GLContext on this background thread, which
+                // corrupted the process and crashed the main thread
+                // (SIGSEGV in swift_release_dealloc) on arm64e. Metal does not
+                // spin up a GLContext.
+                let ciContext: CIContext
+                if let device = MTLCreateSystemDefaultDevice() {
+                    ciContext = CIContext(mtlDevice: device)
+                } else {
+                    ciContext = CIContext(options: [.useSoftwareRenderer: true])
+                }
                 if let out = filter.outputImage?.cropped(to: CGRect(origin: .zero, size: target)),
                    let cg = ciContext.createCGImage(out, from: CGRect(origin: .zero, size: target)) {
                     blurred = UIImage(cgImage: cg)
