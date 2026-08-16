@@ -152,8 +152,15 @@ private struct DesktopWallpaperView: View {
                 filter.setValue(ci, forKey: kCIInputImageKey)
                 // Keep blur subtle so the wallpaper stays recognizable.
                 filter.setValue(12 * scale, forKey: kCIInputRadiusKey)
+                // Force software rendering: the default CIContext creates an
+                // EAGL/GLContext on a background thread, which raced with the
+                // main thread and crashed (SIGSEGV) on arm64e.
+                let ciContext = CIContext(options: [
+                    .useSoftwareRenderer: true,
+                    .priorityRequestLow: true
+                ])
                 if let out = filter.outputImage?.cropped(to: CGRect(origin: .zero, size: target)),
-                   let cg = CIContext(options: nil).createCGImage(out, from: CGRect(origin: .zero, size: target)) {
+                   let cg = ciContext.createCGImage(out, from: CGRect(origin: .zero, size: target)) {
                     blurred = UIImage(cgImage: cg)
                 } else {
                     blurred = base

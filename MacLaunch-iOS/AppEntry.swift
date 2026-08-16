@@ -8,7 +8,11 @@ struct InstalledApp: Identifiable {
     let icon: UIImage
 
     var id: String {
-        url.standardizedFileURL.path
+        // Avoid url.standardizedFileURL here: that triggers a stat() syscall
+        // per access, which raced with background Core Image rendering and
+        // crashed (SIGSEGV address-size fault on arm64e). The path is already
+        // resolved/standardized at discovery time.
+        url.path
     }
 }
 
