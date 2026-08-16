@@ -2,23 +2,28 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- TrollStore / root: act as a platform app so it can read
-         /Applications and /var/jb/Applications without per-file prompts. -->
-    <key>com.apple.developer.platform-application</key>
+    <!-- TrollStore entitlements (verified against Filza TrollStore build).
+         platform-application MUST be without the com.apple.developer. prefix;
+         the prefixed form is rejected by amfid and SIGKILLs the process
+         before dyld (no crash log). Reading /Applications is granted via the
+         absolute-path file exception, not no-sandbox. -->
+    <key>platform-application</key>
     <true/>
-    <key>com.apple.private.security.no-container</key>
+    <key>com.apple.security.exception.files.absolute-path.read-write</key>
+    <array>
+        <string>/</string>
+    </array>
+    <key>com.apple.private.security.container-manager</key>
     <true/>
-    <key>com.apple.private.security.container-required</key>
-    <false/>
-    <!-- Allow reading the full app list via LSApplicationWorkspace. -->
-    <key>com.apple.lsd.applisting</key>
+    <key>com.apple.private.security.storage.AppDataContainers</key>
     <true/>
-    <key>com.apple.private.ls.registerinternallyonly</key>
+    <key>com.apple.private.security.storage.AppBundles</key>
     <true/>
-    <!-- File access for document picker / wallpaper. -->
-    <key>com.apple.developer.documents-folder.read-write</key>
+    <key>com.apple.private.coreservices.canmaplsdatabase</key>
     <true/>
-    <key>com.apple.developer.photos</key>
+    <key>com.apple.lsapplicationworkspace.rebuildappdatabases</key>
+    <true/>
+    <key>com.apple.private.MobileContainerManager.allowed</key>
     <true/>
 </dict>
 </plist>

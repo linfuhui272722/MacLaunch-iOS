@@ -41,8 +41,8 @@ enum LauncherIconChoice: String, CaseIterable, Identifiable {
 @MainActor
 final class LauncherSettings: ObservableObject {
     static let defaultApplicationFolders = [
-        "/Applications",
-        "/var/jb/Applications"
+        "/var/jb/Applications",
+        "/Applications"
     ]
 
     @Published var applicationFolderPaths: [String] {

@@ -30,13 +30,21 @@ final class LSApplicationWorkspaceStub: NSObject {
 enum AppLauncher {
     /// Launch an installed app. Priority:
     /// 1. LSApplicationWorkspace.openApplication(withBundleIdentifier:) when the
-    ///    runtime exposes it (jailbreak / TrollStore entitlements).
-    /// 2. The bundle's own URL schemes resolved through UIApplication.open.
-    /// 3. Open the app's bundle directory as a file URL (Finder-equivalent reveal).
+    ///    runtime exposes it (requires lsd entitlements, often unavailable).
+    /// 2. The `open` command-line tool on a jailbroken device (rootless path
+    ///    /var/jb/usr/bin/open, falls back to system /usr/bin/open). No
+    ///    entitlements needed.
+    /// 3. The bundle's own URL schemes resolved through UIApplication.open.
+    /// 4. Give up.
     static func open(_ app: InstalledApp, completion: @escaping (Bool) -> Void) {
         if let bundleID = app.bundleIdentifier,
            let workspace = LSApplicationWorkspaceStub.defaultWorkspace(),
            workspace.openApplication(withBundleIdentifier: bundleID) {
+            completion(true)
+            return
+        }
+
+        if let bundleID = app.bundleIdentifier, openViaCommandLine(bundleID: bundleID) {
             completion(true)
             return
         }
@@ -51,6 +59,27 @@ enum AppLauncher {
         }
 
         completion(false)
+    }
+
+    /// Try launching via the `open` tool present on jailbroken devices.
+    /// Uses posix_spawn (Process/NSTask is unavailable to iOS apps).
+    private static func openViaCommandLine(bundleID: String) -> Bool {
+        let candidates = [
+            "/var/jb/usr/bin/open",
+            "/usr/bin/open",
+        ]
+        guard let tool = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+            return false
+        }
+        var pid: pid_t = 0
+        let argv: [UnsafeMutablePointer<CChar>?] = [
+            strdup(tool),
+            strdup(bundleID),
+            nil,
+        ]
+        let result = posix_spawn(&pid, tool, nil, nil, argv, nil)
+        for p in argv where p != nil { free(p) }
+        return result == 0
     }
 
     static func revealInSystemApp(_ app: InstalledApp) {
