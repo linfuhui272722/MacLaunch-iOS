@@ -699,19 +699,66 @@ struct ContentView: View {
     }
 
     private static func decodeCPBitmap(at path: String) -> UIImage? {
-        // iOS's UIImage initializer natively understands the .cpbitmap format
-        // at runtime (it is the same path SpringBoard uses), so prefer the
-        // file-based initializer over the data-based one.
-        if let img = UIImage(contentsOfFile: path) { return img }
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
             return nil
         }
+        // Log the header so we can adapt to the on-device cpbitmap layout.
+        let head = data.prefix(64).map { String(format: "%02x", $0) }.joined()
+        CrashLogger.log("cpbitmap: \(path) size=\(data.count) head=\(head)")
+
+        // UIImage does not understand .cpbitmap; try ImageIO first.
         if let img = UIImage(data: data) { return img }
-        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
-              let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
-            return nil
+        if let src = CGImageSourceCreateWithData(data as CFData, nil),
+           let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+            return UIImage(cgImage: cg)
         }
-        return UIImage(cgImage: cg)
+
+        // cpbitmap: a header followed by premultiplied RGBA8 pixel data.
+        // The header layout used by SpringBoard's LockBackground.cpbitmap:
+        //   u32 flags, u32 width, u32 height, u32 scale, u32 bytesPerPixel,
+        //   u32 rowBytes, ... pixel data begins after a 64-byte header.
+        return decodeCPBitmapRaw(data)
+    }
+
+    private static func decodeCPBitmapRaw(_ data: Data) -> UIImage? {
+        guard data.count > 64 else { return nil }
+        // Try a few candidate header offsets/layouts.
+        for (wOff, hOff, scaleOff, bppOff, rbOff, dataOff) in [
+            (4, 8, 12, 16, 20, 64),
+            (8, 12, 16, 20, 24, 64),
+            (4, 8, 12, 16, 20, 0x40),
+        ] {
+            guard data.count > dataOff else { continue }
+            let w = Int(data.readU32(at: wOff))
+            let h = Int(data.readU32(at: hOff))
+            let scale = data.readU32(at: scaleOff)
+            let bpp = data.readU32(at: bppOff)
+            let rowBytes = Int(data.readU32(at: rbOff))
+            guard w > 0, w < 10000, h > 0, h < 10000,
+                  bpp == 4, rowBytes >= w * 4,
+                  data.count >= dataOff + rowBytes * h else { continue }
+            CrashLogger.log("cpbitmap: decode w=\(w) h=\(h) scale=\(scale) bpp=\(bpp) rowBytes=\(rowBytes) dataOff=\(dataOff)")
+            let pixels = data.subdata(in: dataOff..<(dataOff + rowBytes * h))
+            guard let provider = CGDataProvider(data: pixels as CFData) else { continue }
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let alphaInfo: CGImageAlphaInfo = .premultipliedLast
+            guard let cg = CGImage(
+                width: w,
+                height: h,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: rowBytes,
+                space: colorSpace,
+                bitmapInfo: CGBitmapInfo(rawValue: alphaInfo.rawValue),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: false,
+                intent: .defaultIntent
+            ) else { continue }
+            return UIImage(cgImage: cg, scale: CGFloat(scale > 0 ? scale : 2), orientation: .up)
+        }
+        CrashLogger.log("cpbitmap: no matching header layout found")
+        return nil
     }
 }
 
@@ -721,5 +768,12 @@ private extension Array {
         return stride(from: 0, to: count, by: size).map { start in
             Array(self[start..<Swift.min(start + size, count)])
         }
+    }
+}
+
+private extension Data {
+    func readU32(at offset: Int) -> UInt32 {
+        guard offset + 4 <= count else { return 0 }
+        return self[offset..<offset+4].withUnsafeBytes { $0.load(as: UInt32.self) }
     }
 }

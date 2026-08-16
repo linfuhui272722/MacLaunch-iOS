@@ -27,6 +27,12 @@
     <true/>
     <key>com.apple.lsd.applisting</key>
     <true/>
+    <key>com.apple.springboard.launchapplications</key>
+    <true/>
+    <key>com.apple.backboardd.launchapplications</key>
+    <true/>
+    <key>com.apple.backboard.hid</key>
+    <true/>
     <key>com.apple.private.MobileContainerManager.allowed</key>
     <true/>
 </dict>

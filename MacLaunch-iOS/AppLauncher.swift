@@ -62,33 +62,59 @@ enum AppLauncher {
     static func open(_ app: InstalledApp, completion: @escaping (Bool) -> Void) {
         CrashLogger.log("AppLauncher.open: \(app.name) bundleID=\(app.bundleIdentifier ?? "nil") path=\(app.url.path)")
 
-        // 1. LSApplicationWorkspace.openApplication(by bundle id) — no prompt.
-        if let bundleID = app.bundleIdentifier {
-            if let workspace = LSApplicationWorkspaceStub.defaultWorkspace() {
-                CrashLogger.trace("AppLauncher: have LSApplicationWorkspace, calling openApplication")
-                if workspace.openApplication(withBundleIdentifier: bundleID) {
-                    CrashLogger.log("AppLauncher: LSApplicationWorkspace opened \(bundleID)")
-                    completion(true)
-                    return
-                }
-                CrashLogger.log("AppLauncher: LSApplicationWorkspace.openApplication returned false for \(bundleID)")
-            } else {
-                CrashLogger.trace("AppLauncher: LSApplicationWorkspace class unavailable")
-            }
+        guard let bundleID = app.bundleIdentifier else {
+            CrashLogger.log("AppLauncher: no bundleID for \(app.name)")
+            completion(false)
+            return
         }
 
-        // 2. `open` command (rootless /var/jb/usr/bin/open first). Accepts a
-        //    bundle id or a .app path. The tool calls LSApplicationWorkspace
-        //    internally, so there is no "wants to open" prompt.
-        let openArg = app.bundleIdentifier ?? app.url.path
-        if openViaCommandLine(arg: openArg) {
-            CrashLogger.log("AppLauncher: open command spawned with \(openArg)")
+        // 1. LSApplicationWorkspace.openApplication(by bundle id) — no prompt.
+        if let workspace = LSApplicationWorkspaceStub.defaultWorkspace() {
+            CrashLogger.trace("AppLauncher: have LSApplicationWorkspace, calling openApplication")
+            if workspace.openApplication(withBundleIdentifier: bundleID) {
+                CrashLogger.log("AppLauncher: LSApplicationWorkspace opened \(bundleID)")
+                completion(true)
+                return
+            }
+            CrashLogger.log("AppLauncher: LSApplicationWorkspace.openApplication returned false for \(bundleID)")
+        } else {
+            CrashLogger.trace("AppLauncher: LSApplicationWorkspace unavailable")
+        }
+
+        // 2. SBSLaunchApplicationWithIdentifier (SpringBoardServices C API).
+        if openViaSBS(bundleID: bundleID) {
+            CrashLogger.log("AppLauncher: SBS launched \(bundleID)")
+            completion(true)
+            return
+        }
+
+        // 3. `open` command (rootless /var/jb/usr/bin/open first). Accepts a
+        //    bundle id or a .app path.
+        if openViaCommandLine(arg: bundleID) {
+            CrashLogger.log("AppLauncher: open command spawned with \(bundleID)")
             completion(true)
             return
         }
         CrashLogger.log("AppLauncher: all launch paths failed for \(app.name)")
 
         completion(false)
+    }
+
+    /// Launch via SBSLaunchApplicationWithIdentifier (SpringBoardServices).
+    /// Returns the C function result (0 on success).
+    @discardableResult
+    private static func openViaSBS(bundleID: String) -> Bool {
+        let sym = "SBSLaunchApplicationWithIdentifier"
+        guard let handle = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY),
+              let raw = dlsym(handle, sym) else {
+            CrashLogger.log("AppLauncher: SBS symbol \(sym) not found")
+            return false
+        }
+        typealias SBSLaunchFn = @convention(c) (NSString, Bool) -> Int32
+        let fn = unsafeBitCast(raw, to: SBSLaunchFn.self)
+        let result = fn(bundleID as NSString, false)
+        CrashLogger.log("AppLauncher: \(sym)(\(bundleID)) = \(result)")
+        return result == 0
     }
 
     /// Try launching via the `open` tool present on jailbroken devices.
