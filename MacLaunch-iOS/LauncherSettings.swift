@@ -90,6 +90,7 @@ final class LauncherSettings: ObservableObject {
                 try? FileManager.default.removeItem(at: wallpaperFileURL)
                 defaults.set(false, forKey: Keys.hasCustomWallpaper)
             }
+            cachedWallpaperImage = nil
         }
     }
 
@@ -103,9 +104,16 @@ final class LauncherSettings: ObservableObject {
         applicationFolderPaths.map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
+    // Decoded once and cached to avoid re-decoding a large image on every
+    // SwiftUI redraw (which caused severe stutter).
+    private var cachedWallpaperImage: UIImage?
+
     var wallpaperImage: UIImage? {
-        if let wallpaperImageData {
-            return UIImage(data: wallpaperImageData)
+        if let cached = cachedWallpaperImage { return cached }
+        if let wallpaperImageData,
+           let image = UIImage(data: wallpaperImageData) {
+            cachedWallpaperImage = image
+            return image
         }
         return nil
     }

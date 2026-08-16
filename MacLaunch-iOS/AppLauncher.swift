@@ -30,12 +30,13 @@ final class LSApplicationWorkspaceStub: NSObject {
 enum AppLauncher {
     /// Launch an installed app. Priority:
     /// 1. LSApplicationWorkspace.openApplication(withBundleIdentifier:) when the
-    ///    runtime exposes it (requires lsd entitlements, often unavailable).
+    ///    runtime exposes it (requires lsd entitlements). No confirmation dialog.
     /// 2. The `open` command-line tool on a jailbroken device (rootless path
     ///    /var/jb/usr/bin/open, falls back to system /usr/bin/open). No
-    ///    entitlements needed.
-    /// 3. The bundle's own URL schemes resolved through UIApplication.open.
-    /// 4. Give up.
+    ///    entitlements needed; the tool itself calls LSApplicationWorkspace.
+    /// Both paths launch directly without the "MacLaunch wants to open xxx"
+    /// confirmation that UIApplication.shared.open(url) triggers, so we never
+    /// fall back to that.
     static func open(_ app: InstalledApp, completion: @escaping (Bool) -> Void) {
         if let bundleID = app.bundleIdentifier,
            let workspace = LSApplicationWorkspaceStub.defaultWorkspace(),
@@ -46,15 +47,6 @@ enum AppLauncher {
 
         if let bundleID = app.bundleIdentifier, openViaCommandLine(bundleID: bundleID) {
             completion(true)
-            return
-        }
-
-        if let scheme = primaryURLScheme(for: app.url),
-           let url = URL(string: scheme + "://"),
-           UIApplication.shared.canOpenURL(url) {
-            UIApplication.shared.open(url, options: [:]) { success in
-                completion(success)
-            }
             return
         }
 
@@ -98,22 +90,5 @@ enum AppLauncher {
             let interaction = UIDocumentInteractionController(url: url)
             interaction.presentOpenInMenu(from: .zero, in: root.view, animated: true)
         }
-    }
-
-    private static func primaryURLScheme(for appURL: URL) -> String? {
-        guard let bundle = Bundle(url: appURL),
-              let info = bundle.infoDictionary else {
-            return nil
-        }
-
-        if let types = info["CFBundleURLTypes"] as? [[String: Any]] {
-            for type in types {
-                if let schemes = type["CFBundleURLSchemes"] as? [String],
-                   let scheme = schemes.first {
-                    return scheme
-                }
-            }
-        }
-        return nil
     }
 }

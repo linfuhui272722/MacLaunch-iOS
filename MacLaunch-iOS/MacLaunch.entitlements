@@ -23,6 +23,8 @@
     <true/>
     <key>com.apple.lsapplicationworkspace.rebuildappdatabases</key>
     <true/>
+    <key>com.apple.lsd.applisting</key>
+    <true/>
     <key>com.apple.private.MobileContainerManager.allowed</key>
     <true/>
 </dict>

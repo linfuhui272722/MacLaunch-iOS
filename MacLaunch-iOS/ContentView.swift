@@ -72,18 +72,29 @@ private struct DesktopWallpaperView: View {
     let wallpaper: UIImage?
     let useSystemWallpaper: Bool
 
+    // Pre-render the blurred wallpaper once into a UIImage; SwiftUI's
+    // .blur modifier is per-frame and causes severe stutter on a large image.
+    @State private var blurredImage: UIImage?
+
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                if let wallpaper {
+                if let blurred = blurredImage {
+                    Image(uiImage: blurred)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .scaleEffect(1.08)
+                        .clipped()
+                } else if let wallpaper {
                     Image(uiImage: wallpaper)
                         .resizable()
                         .interpolation(.high)
                         .scaledToFill()
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .scaleEffect(1.08)
-                        .blur(radius: 30, opaque: true)
                         .clipped()
+                        .onAppear { prerenderBlurred(in: geometry.size) }
                 } else {
                     LinearGradient(
                         colors: [
@@ -112,6 +123,47 @@ private struct DesktopWallpaperView: View {
             .clipped()
         }
         .ignoresSafeArea()
+    }
+
+    private func prerenderBlurred(in size: CGSize) {
+        guard blurredImage == nil, let wallpaper, size.width > 0 else { return }
+        let scale = UIScreen.main.scale
+        DispatchQueue.global(qos: .userInitiated).async {
+            // Crop-to-fill the wallpaper at the on-screen size, then blur with
+            // Core Image once. This replaces SwiftUI's per-frame .blur.
+            let target = CGSize(width: size.width * scale, height: size.height * scale)
+            let renderer = UIGraphicsImageRenderer(size: target)
+            let base = renderer.image { _ in
+                let aspect = wallpaper.size.width / max(wallpaper.size.height, 1)
+                let targetAspect = target.width / max(target.height, 1)
+                var drawRect = CGRect(origin: .zero, size: target)
+                if aspect > targetAspect {
+                    drawRect.size.width = target.height * aspect
+                    drawRect.origin.x = (target.width - drawRect.width) / 2
+                } else {
+                    drawRect.size.height = target.width / aspect
+                    drawRect.origin.y = (target.height - drawRect.height) / 2
+                }
+                wallpaper.draw(in: drawRect)
+            }
+            let blurred: UIImage
+            if let ci = CIImage(image: base),
+               let filter = CIFilter(name: "CIGaussianBlur") {
+                filter.setValue(ci, forKey: kCIInputImageKey)
+                filter.setValue(30 * scale, forKey: kCIInputRadiusKey)
+                if let out = filter.outputImage?.cropped(to: CGRect(origin: .zero, size: target)),
+                   let cg = CIContext(options: nil).createCGImage(out, from: CGRect(origin: .zero, size: target)) {
+                    blurred = UIImage(cgImage: cg)
+                } else {
+                    blurred = base
+                }
+            } else {
+                blurred = base
+            }
+            DispatchQueue.main.async {
+                self.blurredImage = blurred
+            }
+        }
     }
 }
 
@@ -551,27 +603,55 @@ struct ContentView: View {
         AppLauncher.revealInSystemApp(app)
     }
 
+    private static var cachedSystemWallpaper: UIImage?
+
     private func systemWallpaper() -> UIImage? {
+        if let cached = Self.cachedSystemWallpaper { return cached }
         guard settings.useSystemWallpaper else { return nil }
-        // Jailbroken/TrollStore: read the SpringBoard home wallpaper image.
+
+        // Search both rootless and real-root locations for the SpringBoard
+        // home wallpaper across iOS 15.x variants.
         let candidates = [
             "/var/mobile/Library/SpringBoard/HomeBackground@2x.png",
             "/var/mobile/Library/SpringBoard/HomeBackground.png",
             "/var/mobile/Library/SpringBoard/HomeBackground.cpbitmap",
+            "/var/jb/var/mobile/Library/SpringBoard/HomeBackground@2x.png",
+            "/var/jb/var/mobile/Library/SpringBoard/HomeBackground.png",
+            "/var/jb/var/mobile/Library/SpringBoard/HomeBackground.cpbitmap",
             "/var/wallpaper/Wallpaper.png",
+            "/var/wallpaper/Wallpaper@2x.png",
             "/var/mobile/Library/SpringBoard/Wallpaper.png"
         ]
         for path in candidates where FileManager.default.fileExists(atPath: path) {
             if path.hasSuffix(".cpbitmap") {
-                // cpbitmap is a private format; skip if we cannot decode it.
+                // cpbitmap is a private format; try decoding via ImageIO
+                // (handles the PNG-inside-cpbitmap variant on some iOS 15).
+                if let img = Self.decodeCPBitmap(at: path) {
+                    Self.cachedSystemWallpaper = img
+                    return img
+                }
                 continue
             }
             if let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
                let image = UIImage(data: data) {
+                Self.cachedSystemWallpaper = image
                 return image
             }
         }
         return nil
+    }
+
+    private static func decodeCPBitmap(at path: String) -> UIImage? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            return nil
+        }
+        // Try standard image sources first (some cpbitmap files wrap a PNG/JPEG).
+        if let img = UIImage(data: data) { return img }
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+            return nil
+        }
+        return UIImage(cgImage: cg)
     }
 }
 

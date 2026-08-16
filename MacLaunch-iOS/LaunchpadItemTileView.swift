@@ -85,11 +85,16 @@ final class LaunchpadItemTileView: UIView {
         iconContainer.layer.masksToBounds = false
         addSubview(iconContainer)
 
-        imageView.contentMode = .scaleAspectFit
-        imageView.layer.shadowColor = UIColor.black.cgColor
-        imageView.layer.shadowOpacity = 0.3
-        imageView.layer.shadowRadius = style.iconSize * 0.085
-        imageView.layer.shadowOffset = CGSize(width: 0, height: -style.iconSize * 0.05)
+        imageView.contentMode = .scaleToFill
+        imageView.layer.masksToBounds = true
+        imageView.layer.cornerRadius = style.iconSize * 0.2237
+        imageView.layer.cornerCurve = .continuous
+        // Shadow lives on iconContainer (which does not clip) so the rounded
+        // mask above does not cut the drop shadow off.
+        iconContainer.layer.shadowColor = UIColor.black.cgColor
+        iconContainer.layer.shadowOpacity = 0.3
+        iconContainer.layer.shadowRadius = style.iconSize * 0.085
+        iconContainer.layer.shadowOffset = CGSize(width: 0, height: -style.iconSize * 0.05)
         iconContainer.addSubview(imageView)
 
         folderBackground.backgroundColor = UIColor.white.withAlphaComponent(0.18)
@@ -255,9 +260,10 @@ final class LaunchpadItemTileView: UIView {
             for app in folder.apps.prefix(4) {
                 let preview = UIImageView()
                 preview.image = app.icon
-                preview.contentMode = .scaleAspectFit
+                preview.contentMode = .scaleToFill
                 preview.layer.masksToBounds = true
                 preview.layer.cornerRadius = style.iconSize * 0.05
+                preview.layer.cornerCurve = .continuous
                 folderBackground.addSubview(preview)
                 folderPreviewViews.append(preview)
             }
