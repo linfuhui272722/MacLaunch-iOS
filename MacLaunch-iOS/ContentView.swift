@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import Combine
-import Metal
 
 // MARK: - Screen / safe area metrics (Dock-equivalent avoidance on iPadOS)
 
@@ -86,6 +85,7 @@ private struct DesktopWallpaperView: View {
                         .scaledToFill()
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .scaleEffect(1.08)
+                        .blur(radius: 18)
                         .clipped()
                 } else if let wallpaper {
                     Image(uiImage: wallpaper)
@@ -131,8 +131,13 @@ private struct DesktopWallpaperView: View {
         let scale = UIScreen.main.scale
         let wallpaperCopy = wallpaper
         DispatchQueue.global(qos: .userInitiated).async {
-            // Crop-to-fill the wallpaper at the on-screen size, then blur with
-            // Core Image once. This replaces SwiftUI's per-frame .blur.
+            // Crop-to-fill the wallpaper at the on-screen size using UIKit only.
+            // Core Image (CIImage/CIFilter/CIContext) was removed: even a Metal
+            // CIContext triggered CI::GLContext creation on this background
+            // thread, which corrupted process memory and crashed the main
+            // thread (SIGSEGV in AG::LayoutDescriptor::compare) on arm64e. The
+            // blur is applied via SwiftUI .blur (Metal, main thread) on this
+            // already-cropped small image, which is cheap.
             let target = CGSize(width: size.width * scale, height: size.height * scale)
             let renderer = UIGraphicsImageRenderer(size: target)
             let base = renderer.image { _ in
@@ -148,34 +153,8 @@ private struct DesktopWallpaperView: View {
                 }
                 wallpaperCopy.draw(in: drawRect)
             }
-            let blurred: UIImage
-            if let ci = CIImage(image: base),
-               let filter = CIFilter(name: "CIGaussianBlur") {
-                filter.setValue(ci, forKey: kCIInputImageKey)
-                // Keep blur subtle so the wallpaper stays recognizable.
-                filter.setValue(12 * scale, forKey: kCIInputRadiusKey)
-                // Use a Metal-backed CIContext. The default CIContext(options:)
-                // creates an EAGL/GLContext on this background thread, which
-                // corrupted the process and crashed the main thread
-                // (SIGSEGV in swift_release_dealloc) on arm64e. Metal does not
-                // spin up a GLContext.
-                let ciContext: CIContext
-                if let device = MTLCreateSystemDefaultDevice() {
-                    ciContext = CIContext(mtlDevice: device)
-                } else {
-                    ciContext = CIContext(options: [.useSoftwareRenderer: true])
-                }
-                if let out = filter.outputImage?.cropped(to: CGRect(origin: .zero, size: target)),
-                   let cg = ciContext.createCGImage(out, from: CGRect(origin: .zero, size: target)) {
-                    blurred = UIImage(cgImage: cg)
-                } else {
-                    blurred = base
-                }
-            } else {
-                blurred = base
-            }
             DispatchQueue.main.async {
-                self.blurredImage = blurred
+                self.blurredImage = base
             }
         }
     }
