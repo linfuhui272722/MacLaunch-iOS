@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- TrollStore / root: act as a platform app so it can read
+         /Applications and /var/jb/Applications without per-file prompts. -->
+    <key>com.apple.developer.platform-application</key>
+    <true/>
+    <key>com.apple.private.security.no-container</key>
+    <true/>
+    <key>com.apple.private.security.container-required</key>
+    <false/>
+    <!-- Allow reading the full app list via LSApplicationWorkspace. -->
+    <key>com.apple.lsd.applisting</key>
+    <true/>
+    <key>com.apple.private.ls.registerinternallyonly</key>
+    <true/>
+    <!-- File access for document picker / wallpaper. -->
+    <key>com.apple.developer.documents-folder.read-write</key>
+    <true/>
+    <key>com.apple.developer.photos</key>
+    <true/>
+</dict>
+</plist>
