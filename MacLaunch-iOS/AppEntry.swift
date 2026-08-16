@@ -57,8 +57,13 @@ final class AppLibrary: ObservableObject {
             )
         }
 
-        apps = discoveredApps.sorted {
-            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        // Stable sort: primary by name, secondary by path so apps with the
+        // same display name don't shuffle between launches (Swift's sort is
+        // not guaranteed stable).
+        apps = discoveredApps.sorted { a, b in
+            let cmp = a.name.localizedStandardCompare(b.name)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return a.id < b.id
         }
         isLoading = false
     }

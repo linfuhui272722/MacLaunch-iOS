@@ -30,11 +30,11 @@ enum LauncherIconChoice: String, CaseIterable, Identifiable {
     }
 
     func apply() {
-        guard let image else { return }
-        UIApplication.shared.setAlternateIconName(nil)
-        // Alternate icons require named assets in the bundle; for a runtime
-        // swap we update the in-memory representation used by the dock badge.
-        _ = image
+        // No-op at the platform level. setAlternateIconName(_:)/setAlternateIconName(nil)
+        // triggers the intrusive "You have updated MacLaunch's icon" system alert
+        // on every call (including during launch), and the alternate-icon assets
+        // are not declared in Info.plist anyway, so a runtime swap is not
+        // possible. The chosen icon is purely an in-app preference.
     }
 }
 

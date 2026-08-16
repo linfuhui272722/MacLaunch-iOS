@@ -150,7 +150,8 @@ private struct DesktopWallpaperView: View {
             if let ci = CIImage(image: base),
                let filter = CIFilter(name: "CIGaussianBlur") {
                 filter.setValue(ci, forKey: kCIInputImageKey)
-                filter.setValue(30 * scale, forKey: kCIInputRadiusKey)
+                // Keep blur subtle so the wallpaper stays recognizable.
+                filter.setValue(12 * scale, forKey: kCIInputRadiusKey)
                 if let out = filter.outputImage?.cropped(to: CGRect(origin: .zero, size: target)),
                    let cg = CIContext(options: nil).createCGImage(out, from: CGRect(origin: .zero, size: target)) {
                     blurred = UIImage(cgImage: cg)
@@ -609,8 +610,8 @@ struct ContentView: View {
         if let cached = Self.cachedSystemWallpaper { return cached }
         guard settings.useSystemWallpaper else { return nil }
 
-        // Search both rootless and real-root locations for the SpringBoard
-        // home wallpaper across iOS 15.x variants.
+        // Search rootless, real-root, and the iOS 15 systemgroup wallpaper
+        // container for the SpringBoard home wallpaper.
         let candidates = [
             "/var/mobile/Library/SpringBoard/HomeBackground@2x.png",
             "/var/mobile/Library/SpringBoard/HomeBackground.png",
@@ -620,24 +621,36 @@ struct ContentView: View {
             "/var/jb/var/mobile/Library/SpringBoard/HomeBackground.cpbitmap",
             "/var/wallpaper/Wallpaper.png",
             "/var/wallpaper/Wallpaper@2x.png",
-            "/var/mobile/Library/SpringBoard/Wallpaper.png"
+            "/var/mobile/Library/SpringBoard/Wallpaper.png",
+            "/var/mobile/Library/SpringBoard/Wallpaper@2x.png",
+            // iOS 15+ stores wallpapers in a shared systemgroup container.
+            "/var/containers/Shared/SystemGroup/systemgroup.com.apple.wallpaper/Library/Wallpaper/HomeBackground@2x.png",
+            "/var/containers/Shared/SystemGroup/systemgroup.com.apple.wallpaper/Library/Wallpaper/HomeBackground.png",
+            "/var/containers/Shared/SystemGroup/systemgroup.com.apple.wallpaper/Library/Wallpaper/HomeBackground.cpbitmap"
         ]
-        for path in candidates where FileManager.default.fileExists(atPath: path) {
+        for path in candidates {
+            let exists = FileManager.default.fileExists(atPath: path)
+            if exists {
+                CrashLogger.log("systemWallpaper: found candidate \(path)")
+            }
+            guard exists else { continue }
             if path.hasSuffix(".cpbitmap") {
-                // cpbitmap is a private format; try decoding via ImageIO
-                // (handles the PNG-inside-cpbitmap variant on some iOS 15).
                 if let img = Self.decodeCPBitmap(at: path) {
                     Self.cachedSystemWallpaper = img
+                    CrashLogger.log("systemWallpaper: decoded cpbitmap \(path)")
                     return img
                 }
+                CrashLogger.log("systemWallpaper: failed to decode cpbitmap \(path)")
                 continue
             }
             if let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
                let image = UIImage(data: data) {
                 Self.cachedSystemWallpaper = image
+                CrashLogger.log("systemWallpaper: decoded \(path)")
                 return image
             }
         }
+        CrashLogger.log("systemWallpaper: no readable wallpaper candidate found")
         return nil
     }
 

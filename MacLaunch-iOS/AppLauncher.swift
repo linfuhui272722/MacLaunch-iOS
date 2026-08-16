@@ -38,40 +38,60 @@ enum AppLauncher {
     /// confirmation that UIApplication.shared.open(url) triggers, so we never
     /// fall back to that.
     static func open(_ app: InstalledApp, completion: @escaping (Bool) -> Void) {
-        if let bundleID = app.bundleIdentifier,
-           let workspace = LSApplicationWorkspaceStub.defaultWorkspace(),
-           workspace.openApplication(withBundleIdentifier: bundleID) {
-            completion(true)
-            return
+        CrashLogger.log("AppLauncher.open: \(app.name) bundleID=\(app.bundleIdentifier ?? "nil") path=\(app.url.path)")
+
+        // 1. LSApplicationWorkspace.openApplication(by bundle id) — no prompt.
+        if let bundleID = app.bundleIdentifier {
+            if let workspace = LSApplicationWorkspaceStub.defaultWorkspace() {
+                CrashLogger.trace("AppLauncher: have LSApplicationWorkspace, calling openApplication")
+                if workspace.openApplication(withBundleIdentifier: bundleID) {
+                    CrashLogger.log("AppLauncher: LSApplicationWorkspace opened \(bundleID)")
+                    completion(true)
+                    return
+                }
+                CrashLogger.log("AppLauncher: LSApplicationWorkspace.openApplication returned false for \(bundleID)")
+            } else {
+                CrashLogger.trace("AppLauncher: LSApplicationWorkspace class unavailable")
+            }
         }
 
-        if let bundleID = app.bundleIdentifier, openViaCommandLine(bundleID: bundleID) {
+        // 2. `open` command (rootless /var/jb/usr/bin/open first). Accepts a
+        //    bundle id or a .app path. The tool calls LSApplicationWorkspace
+        //    internally, so there is no "wants to open" prompt.
+        let openArg = app.bundleIdentifier ?? app.url.path
+        if openViaCommandLine(arg: openArg) {
+            CrashLogger.log("AppLauncher: open command spawned with \(openArg)")
             completion(true)
             return
         }
+        CrashLogger.log("AppLauncher: all launch paths failed for \(app.name)")
 
         completion(false)
     }
 
     /// Try launching via the `open` tool present on jailbroken devices.
     /// Uses posix_spawn (Process/NSTask is unavailable to iOS apps).
-    private static func openViaCommandLine(bundleID: String) -> Bool {
+    /// `arg` may be a bundle identifier or a .app path.
+    private static func openViaCommandLine(arg: String) -> Bool {
         let candidates = [
             "/var/jb/usr/bin/open",
             "/usr/bin/open",
         ]
-        guard let tool = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            return false
+        for tool in candidates {
+            guard FileManager.default.isExecutableFile(atPath: tool) else { continue }
+            var pid: pid_t = 0
+            let argv: [UnsafeMutablePointer<CChar>?] = [
+                strdup(tool),
+                strdup(arg),
+                nil,
+            ]
+            let result = posix_spawn(&pid, tool, nil, nil, argv, nil)
+            for p in argv where p != nil { free(p) }
+            CrashLogger.log("AppLauncher: posix_spawn(\(tool) \(arg)) = \(result) pid=\(pid)")
+            return result == 0
         }
-        var pid: pid_t = 0
-        let argv: [UnsafeMutablePointer<CChar>?] = [
-            strdup(tool),
-            strdup(bundleID),
-            nil,
-        ]
-        let result = posix_spawn(&pid, tool, nil, nil, argv, nil)
-        for p in argv where p != nil { free(p) }
-        return result == 0
+        CrashLogger.trace("AppLauncher: no open binary found in candidate paths")
+        return false
     }
 
     static func revealInSystemApp(_ app: InstalledApp) {
