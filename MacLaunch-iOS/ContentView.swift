@@ -614,16 +614,22 @@ struct ContentView: View {
 
         // Search rootless, real-root, and the iOS 15 systemgroup wallpaper
         // container for the SpringBoard wallpaper. iOS 15 often stores only a
-        // lock-screen wallpaper (LockBackground.cpbitmap); fall back to it for
-        // the home screen when no dedicated HomeBackground exists.
+        // lock-screen wallpaper; prefer the JPEG thumbnail (UIImage decodes it
+        // natively) over the .cpbitmap private format, since the background is
+        // blurred and the thumbnail's lower resolution is invisible.
         let candidates = [
+            // JPEG thumbnails — decode reliably, fine behind blur.
+            "/var/mobile/Library/SpringBoard/LockBackgroundThumbnail.jpg",
+            "/var/mobile/Library/SpringBoard/LockBackgroundThumbnaildark.jpg",
+            "/var/jb/var/mobile/Library/SpringBoard/LockBackgroundThumbnail.jpg",
+            // Dedicated home-screen wallpaper (rare on iOS 15).
             "/var/mobile/Library/SpringBoard/HomeBackground@2x.png",
             "/var/mobile/Library/SpringBoard/HomeBackground.png",
             "/var/mobile/Library/SpringBoard/HomeBackground.cpbitmap",
             "/var/jb/var/mobile/Library/SpringBoard/HomeBackground@2x.png",
             "/var/jb/var/mobile/Library/SpringBoard/HomeBackground.png",
             "/var/jb/var/mobile/Library/SpringBoard/HomeBackground.cpbitmap",
-            // Lock-screen wallpaper as a home-screen fallback.
+            // Full lock-screen cpbitmap (private format; raw-decoded).
             "/var/mobile/Library/SpringBoard/LockBackground.cpbitmap",
             "/var/mobile/Library/SpringBoard/OriginalLockBackground.cpbitmap",
             "/var/jb/var/mobile/Library/SpringBoard/LockBackground.cpbitmap",
