@@ -44,7 +44,7 @@ struct LauncherSettingsView: View {
                         }
                     }
                 }
-                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color(UIColor.systemFill).opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
 
                 HStack(spacing: 12) {
                     Button {
@@ -223,7 +223,7 @@ struct LauncherSettingsView: View {
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 44)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color(UIColor.systemFill).opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func chooseApplicationFolders() {
@@ -252,7 +252,7 @@ private struct WallpaperPickerRow: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(.quaternary.opacity(0.5))
+                    .fill(Color(UIColor.systemFill).opacity(0.5))
                     .frame(width: 56, height: 40)
                     .overlay {
                         Image(systemName: "photo")

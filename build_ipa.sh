@@ -11,7 +11,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLCHAINS_DIR="${TOOLCHAINS_DIR:-/workspace/toolchains/linux}"
-SDK_DIR="${SDK_DIR:-/workspace/toolchains/sdks-repo/iPhoneOS16.5.sdk}"
+SDK_DIR="${SDK_DIR:-/workspace/toolchains/sdks-repo/iPhoneOS15.5.sdk}"
 
 TC="$TOOLCHAINS_DIR"
 SWIFT="$TC/iphone/bin/swift-frontend"
@@ -77,7 +77,7 @@ CLANGRT="$TC/iphone/lib/clang/13.0.0/lib/darwin/libclang_rt.ios.a"
 
 LINK_ARGS=(
   -arch "${TARGET%%-*}"
-  -platform_version ios 15.0 16.5
+  -platform_version ios 15.0 15.5
   -syslibroot "$SDK"
   -execute
   -o "$EXEC"
@@ -97,7 +97,9 @@ LINK_ARGS=(
   -demangle
 )
 
-# Add -lswift* libs
+# Swift runtime libraries. Using the iOS 15.5 SDK, the system framework .tbd
+# files do NOT re-declare Swift overlay symbols (that ABI change arrived in
+# iOS 16), so overlay symbols bind to libswift*.dylib as expected.
 for lib in "${SWIFT_LIBS[@]}"; do
   LINK_ARGS+=(-l"$lib")
 done
