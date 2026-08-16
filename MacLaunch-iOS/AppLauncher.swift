@@ -1,4 +1,5 @@
 import UIKit
+import Darwin
 
 // LSApplicationWorkspace is a private SpringBoard/BackBoardServices class that
 // lets a privileged (TrollStore / jailbroken) process launch another app by
@@ -13,15 +14,35 @@ import UIKit
 final class LSApplicationWorkspaceStub: NSObject {
     static func defaultWorkspace() -> LSApplicationWorkspaceProtocol? {
         let className = "LSApplicationWorkspace"
-        // The class lives in MobileCoreServices.framework (linked) but ensure
-        // the image is loaded before looking it up.
+        // The class lives in CoreServices.framework but linking the .tbd stub
+        // is not always enough for the runtime to register the ObjC class, so
+        // explicitly dlopen the candidate images first.
+        let dylibCandidates = [
+            "/System/Library/Frameworks/CoreServices.framework/CoreServices",
+            "/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices",
+            "/System/Library/PrivateFrameworks/LSFoundation.framework/LSFoundation",
+            "/System/Library/PrivateFrameworks/CoreServices.framework/CoreServices"
+        ]
+        for path in dylibCandidates {
+            if let handle = dlopen(path, RTLD_LAZY | RTLD_NOLOAD) {
+                CrashLogger.trace("AppLauncher: \(path) already loaded")
+                dlclose(handle)
+            } else if let handle = dlopen(path, RTLD_LAZY) {
+                CrashLogger.log("AppLauncher: dlopen \(path) ok")
+                dlclose(handle)
+            }
+        }
         if let cls = NSClassFromString(className) as? NSObject.Type {
+            CrashLogger.trace("AppLauncher: LSApplicationWorkspace class found")
             let instance = cls.init()
             let selector = NSSelectorFromString("defaultWorkspace")
             if instance.responds(to: selector) {
                 let workspace = instance.perform(selector)?.takeUnretainedValue()
                 return workspace as? LSApplicationWorkspaceProtocol
             }
+            CrashLogger.log("AppLauncher: class found but does not respond to defaultWorkspace")
+        } else {
+            CrashLogger.log("AppLauncher: LSApplicationWorkspace STILL unavailable after dlopen")
         }
         return nil
     }

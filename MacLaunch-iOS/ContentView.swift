@@ -606,6 +606,7 @@ struct ContentView: View {
 
     private static var cachedSystemWallpaper: UIImage?
     private static var didProbeWallpaper = false
+    private static var didLogWallpaperCandidates = false
 
     private func systemWallpaper() -> UIImage? {
         if let cached = Self.cachedSystemWallpaper { return cached }
@@ -632,10 +633,12 @@ struct ContentView: View {
             "/var/containers/Shared/SystemGroup/systemgroup.com.apple.wallpaper/Library/Wallpaper/HomeBackground@2x.png",
             "/var/containers/Shared/SystemGroup/systemgroup.com.apple.wallpaper/Library/Wallpaper/HomeBackground.cpbitmap"
         ]
+        let logCandidates = !Self.didLogWallpaperCandidates
+        Self.didLogWallpaperCandidates = true
         for path in candidates {
             let exists = FileManager.default.fileExists(atPath: path)
-            if exists {
-                CrashLogger.log("systemWallpaper: found candidate \(path)")
+            if logCandidates {
+                CrashLogger.log("systemWallpaper: \(exists ? "EXISTS" : "missing") \(path)")
             }
             guard exists else { continue }
             if path.hasSuffix(".cpbitmap") {
