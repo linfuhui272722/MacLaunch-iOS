@@ -13,21 +13,30 @@ final class LauncherWindowController {
     }
 
     func show() {
-        guard let scene = activeScene() else { return }
+        CrashLogger.trace("LauncherWindowController.show")
+        guard let scene = activeScene() else {
+            CrashLogger.trace("LauncherWindowController.show: no active scene")
+            return
+        }
 
         if window == nil {
             makeWindow(on: scene)
         }
 
-        guard let window else { return }
+        guard let window else {
+            CrashLogger.trace("LauncherWindowController.show: no window")
+            return
+        }
         window.isHidden = false
         window.windowLevel = .statusBar
         window.makeKeyAndVisible()
+        CrashLogger.trace("LauncherWindowController.show: window visible")
 
         // Rebuild the content on each show so the app list rescans.
         let host = UIHostingController(rootView: ContentView())
         hostingController = host
         window.rootViewController = host
+        CrashLogger.trace("LauncherWindowController.show: hosted ContentView")
     }
 
     func hide() {

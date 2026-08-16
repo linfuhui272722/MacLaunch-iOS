@@ -188,14 +188,18 @@ struct ContentView: View {
     @FocusState private var isSearchFocused: Bool
 
     init() {
+        CrashLogger.trace("ContentView.init start")
         let settings = LauncherSettings()
+        CrashLogger.trace("ContentView: folders=\(settings.applicationFolderPaths)")
         let library = AppLibrary(folders: settings.applicationFolders)
+        CrashLogger.trace("ContentView: library loaded \(library.apps.count) apps")
         let layoutStore = LaunchpadLayoutStore()
         layoutStore.reconcile(apps: library.apps)
         _settings = StateObject(wrappedValue: settings)
         _library = StateObject(wrappedValue: library)
         _layoutStore = StateObject(wrappedValue: layoutStore)
         _screenDockMetrics = StateObject(wrappedValue: ScreenDockMetrics())
+        CrashLogger.trace("ContentView.init done")
     }
 
     private var filteredItems: [LaunchpadItem] {

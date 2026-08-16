@@ -16,14 +16,24 @@ struct MacLaunchApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    override init() {
+        // Earliest reliable Swift entry point: install crash/trace logging
+        // before any view or controller is constructed.
+        CrashLogger.setup()
+        CrashLogger.trace("AppDelegate.init")
+        super.init()
+    }
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        CrashLogger.trace("AppDelegate.didFinishLaunching")
         return true
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
+        CrashLogger.trace("AppDelegate.didBecomeActive")
         LauncherWindowController.shared.show()
     }
 }
@@ -54,6 +64,7 @@ struct LaunchRootView: View {
             }
         }
         .onAppear {
+            CrashLogger.trace("LaunchRootView.onAppear")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                 visible = true
                 LauncherWindowController.shared.show()

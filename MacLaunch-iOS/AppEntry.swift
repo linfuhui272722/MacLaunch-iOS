@@ -28,11 +28,14 @@ final class AppLibrary: ObservableObject {
             scanFolders = folders
         }
         isLoading = true
+        CrashLogger.trace("AppLibrary.reload: scanning \(scanFolders.map(\.path))")
 
         var discoveredApps: [InstalledApp] = []
         var discoveredPaths = Set<String>()
 
-        for url in Self.applicationURLs(in: scanFolders) {
+        let urls = Self.applicationURLs(in: scanFolders)
+        CrashLogger.trace("AppLibrary.reload: found \(urls.count) candidate .app bundles")
+        for url in urls {
             let resolvedURL = url.resolvingSymlinksInPath().standardizedFileURL
             let path = resolvedURL.path
             guard discoveredPaths.insert(path).inserted else {
