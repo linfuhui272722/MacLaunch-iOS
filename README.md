@@ -69,7 +69,7 @@ MacLaunch-iOS/MacLaunch-iOS/
 
 - [kabiroberai/swift-toolchain-linux](https://github.com/kabiroberai/SwiftCrossToolchains) v2.3.0（Swift 5.8 交叉前端）
 - [L1ghtmann/iOSToolchain](https://github.com/L1ghtmann/iOSToolchain)（clang-13 + ld64 + ldid）
-- [theos/sdks](https://github.com/theos/sdks) `iPhoneOS16.5.sdk`
+- [theos/sdks](https://github.com/theos/sdks) `iPhoneOS15.5.sdk`
 
 ```bash
 # 默认工具链路径见脚本顶部，可用环境变量覆盖：
@@ -95,7 +95,7 @@ TOOLCHAINS_DIR=/path/to/linux SDK_DIR=/path/to/iPhoneOS16.5.sdk ./build_ipa.sh
 - `com.apple.private.security.no-container`
 - `com.apple.lsd.applisting`（读取应用列表）
 
-这些键让应用以平台应用身份运行，可读取 `/Applications`、`/var/jb/Applications` 及系统壁纸，无需逐文件授权。普通 App Store 签名无法使用这些键。
+这些键让应用以平台应用身份运行，可读取 `/private/var/containers/Bundle/Application`、`/var/jb/Applications` 及系统壁纸，无需逐文件授权。普通 App Store 签名无法使用这些键。
 
 ## 交互
 
