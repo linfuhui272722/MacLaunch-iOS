@@ -25,8 +25,8 @@
 
 macOS 版扫描 `/Applications`。iPadOS 版在 TrollStore / 越狱环境下，**以 root 权限扫描**：
 
-- `/Applications`（系统应用）
-- `/var/jb/Applications`（越狱安装的应用）
+- `/private/var/containers/Bundle/Application`
+- `/var/jb/Applications`
 
 可在设置中增删扫描目录。应用名与图标的本地化逻辑（loctable / strings 解析、简繁中文回退链）完全保留。
 
