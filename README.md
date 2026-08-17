@@ -1,6 +1,6 @@
 # MacLaunch for iPadOS
 
-把 MacLaunch 的全屏应用启动台体验完整移植到 iPadOS，面向 **TrollStore / 越狱** 设备。
+把 MacLaunch(https://github.com/ofocfc/MacLaunch) 的全屏应用启动台体验完整移植到 iPadOS，面向 **TrollStore / 越狱** 设备。
 
 ## 与 macOS 版的关系
 
